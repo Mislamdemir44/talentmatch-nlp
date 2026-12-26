@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Gizli ayarlar
+.env
+
+# Ozgecmisler kisisel veridir; ilan verisi ucuncu tarafa aittir
+data/
+
+# Indirilen modeller ve yerel dosyalar
+models/
+_yedek/
+
+# Guncel olmayan teslim belgeleri
+ALL_PROJECT_CODES.md
+PROJECT_DELIVERY_REPORT.md

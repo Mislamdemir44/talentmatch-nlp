@@ -1,0 +1,17 @@
+PyPDF2
+python-docx
+spacy
+torch
+transformers<5
+faiss-cpu
+numpy
+scikit-learn
+fastapi
+uvicorn
+python-multipart
+pymongo
+pydantic
+
+# test
+requests
+pytest
