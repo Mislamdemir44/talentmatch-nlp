@@ -2,9 +2,9 @@
 import json
 import sqlite3
 import threading
-import uuid
-from datetime import datetime, timezone
 from pathlib import Path
+
+from .record import new_record
 
 
 class SQLiteStore:
@@ -19,7 +19,7 @@ class SQLiteStore:
                 self._db.execute(f"CREATE TABLE IF NOT EXISTS {name} (id TEXT PRIMARY KEY, created_at TEXT, body TEXT)")
 
     def add(self, collection: str, data: dict) -> dict:
-        record = {**data, "id": uuid.uuid4().hex, "created_at": datetime.now(timezone.utc).isoformat(timespec="microseconds")}
+        record = new_record(data)
         with self._lock, self._db:
             self._db.execute(f"INSERT INTO {self._table(collection)} VALUES (?, ?, ?)",
                              (record["id"], record["created_at"], json.dumps(record, ensure_ascii=False)))

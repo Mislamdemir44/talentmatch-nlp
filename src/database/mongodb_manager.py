@@ -1,6 +1,5 @@
 """SQLiteStore ile aynı işlevleri MongoDB üzerinde sunar. MONGODB_URI tanımlıysa kullanılır."""
-import uuid
-from datetime import datetime, timezone
+from .record import new_record
 
 
 class MongoStore:
@@ -13,7 +12,7 @@ class MongoStore:
         self._db = client[database]
 
     def add(self, collection: str, data: dict) -> dict:
-        record = {**data, "id": uuid.uuid4().hex, "created_at": datetime.now(timezone.utc).isoformat(timespec="microseconds")}
+        record = new_record(data)
         self._db[collection].insert_one({**record, "_id": record["id"]})
         return record
 

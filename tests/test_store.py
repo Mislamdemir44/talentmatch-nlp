@@ -24,3 +24,18 @@ def test_data_survives_restart(tmp_path):
     job = store.add("jobs", {"title": "Kalıcı"})
     store.close()
     assert SQLiteStore(tmp_path / "t.db").all("jobs") == [job]
+
+
+def test_same_clock_value_keeps_order(store, monkeypatch):
+    from datetime import datetime, timezone
+    from src.database import record
+
+    class FrozenClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2020, 1, 1, tzinfo=timezone.utc)
+
+    monkeypatch.setattr(record, "datetime", FrozenClock)
+    for title in "abc":
+        store.add("jobs", {"title": title})
+    assert [j["title"] for j in store.all("jobs")] == ["c", "b", "a"]
