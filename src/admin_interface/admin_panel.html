@@ -1,473 +1,162 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="tr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TalentMatch NLP - Admin Panel</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: #f5f5f5;
-            color: #333;
-        }
-        
-        .header {
-            background-color: #2c3e50;
-            color: white;
-            padding: 1rem 2rem;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-        
-        .container {
-            max-width: 1200px;
-            margin: 2rem auto;
-            padding: 0 2rem;
-        }
-        
-        .card {
-            background: white;
-            border-radius: 8px;
-            padding: 2rem;
-            margin-bottom: 2rem;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-        }
-        
-        .card h2 {
-            color: #2c3e50;
-            margin-bottom: 1rem;
-            border-bottom: 2px solid #3498db;
-            padding-bottom: 0.5rem;
-        }
-        
-        .form-group {
-            margin-bottom: 1rem;
-        }
-        
-        label {
-            display: block;
-            margin-bottom: 0.5rem;
-            font-weight: 600;
-            color: #555;
-        }
-        
-        input, textarea, select {
-            width: 100%;
-            padding: 0.75rem;
-            border: 1px solid #ddd;
-            border-radius: 4px;
-            font-size: 1rem;
-        }
-        
-        textarea {
-            height: 120px;
-            resize: vertical;
-        }
-        
-        button {
-            background-color: #3498db;
-            color: white;
-            padding: 0.75rem 1.5rem;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 1rem;
-            transition: background-color 0.3s;
-        }
-        
-        button:hover {
-            background-color: #2980b9;
-        }
-        
-        .btn-danger {
-            background-color: #e74c3c;
-        }
-        
-        .btn-danger:hover {
-            background-color: #c0392b;
-        }
-        
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 1rem;
-            margin-bottom: 2rem;
-        }
-        
-        .stat-card {
-            background: linear-gradient(135deg, #3498db, #2980b9);
-            color: white;
-            padding: 1.5rem;
-            border-radius: 8px;
-            text-align: center;
-        }
-        
-        .stat-number {
-            font-size: 2rem;
-            font-weight: bold;
-            margin-bottom: 0.5rem;
-        }
-        
-        .results {
-            margin-top: 2rem;
-            padding: 1rem;
-            background-color: #f8f9fa;
-            border-radius: 4px;
-            border-left: 4px solid #3498db;
-        }
-        
-        .match-result {
-            background: white;
-            padding: 1rem;
-            margin-bottom: 1rem;
-            border-radius: 4px;
-            border-left: 4px solid #27ae60;
-        }
-        
-        .similarity-score {
-            font-size: 1.2rem;
-            font-weight: bold;
-            color: #27ae60;
-        }
-        
-        .file-upload {
-            border: 2px dashed #ddd;
-            padding: 2rem;
-            text-align: center;
-            border-radius: 4px;
-            cursor: pointer;
-            transition: border-color 0.3s;
-        }
-        
-        .file-upload:hover {
-            border-color: #3498db;
-        }
-        
-        .notification-settings {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 1rem;
-        }
-        
-        @media (max-width: 768px) {
-            .notification-settings {
-                grid-template-columns: 1fr;
-            }
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TalentMatch</title>
+<style>
+  :root { --ink:#1d2733; --soft:#5d6b7a; --line:#dde3ea; --bg:#f5f7f9; --accent:#12685f; --bad:#a63228; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 "Segoe UI",system-ui,sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:16px 24px; display:flex; gap:24px; align-items:baseline; flex-wrap:wrap; }
+  h1 { font-size:20px; margin:0; } h2 { font-size:16px; margin:0 0 12px; }
+  #counts { color:var(--soft); }
+  main { max-width:1240px; margin:0 auto; padding:24px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:8px; padding:20px; }
+  .wide { grid-column:1/-1; }
+  label { display:block; font-weight:600; margin:10px 0 4px; }
+  input,textarea,select { width:100%; font:inherit; color:inherit; padding:8px 10px; border:1px solid #b8c2cd; border-radius:6px; background:#fff; }
+  textarea { min-height:84px; resize:vertical; }
+  button { font:inherit; font-weight:600; cursor:pointer; border:0; border-radius:6px; padding:9px 16px; background:var(--accent); color:#fff; margin-top:12px; }
+  button:disabled { opacity:.55; cursor:wait; }
+  button.plain { background:none; color:var(--bad); padding:4px 6px; margin:0; font-weight:400; }
+  button.mail { background:none; color:var(--accent); border:1px solid var(--accent); padding:5px 10px; margin:8px 0 0; }
+  :focus-visible { outline:3px solid #7cc4bb; outline-offset:1px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+  .find { display:grid; grid-template-columns:1fr 140px auto; gap:12px; align-items:end; } .find label { margin-top:0; }
+  .item { border-top:1px solid var(--line); padding:12px 0; display:flex; gap:12px; justify-content:space-between; align-items:start; overflow-wrap:anywhere; }
+  .item > div:first-child { min-width:0; flex:1; }
+  .soft { color:var(--soft); font-size:14px; }
+  .tag { display:inline-block; font-size:13px; padding:1px 8px; border-radius:4px; margin:4px 4px 0 0; background:#e4f1ef; color:#0d4f48; }
+  .tag.missing { background:#f8e9e7; color:#86281f; }
+  .score { font-size:22px; font-weight:700; min-width:76px; text-align:right; font-variant-numeric:tabular-nums; }
+  #message { grid-column:1/-1; padding:10px 14px; border-radius:6px; background:#e4f1ef; } #message.bad { background:#f8e9e7; color:#86281f; }
+  [hidden] { display:none !important; }
+  @media (max-width:800px) { main { grid-template-columns:minmax(0,1fr); padding:14px; } .find { grid-template-columns:1fr; } }
+</style>
 </head>
 <body>
-    <div class="header">
-        <h1>TalentMatch NLP - Admin Panel</h1>
-        <p>CV Analysis and Candidate Matching System</p>
-    </div>
+<header><h1>TalentMatch</h1><span id="counts">Yükleniyor…</span></header>
+<main>
+  <div id="message" role="status" hidden></div>
+  <section>
+    <h2>CV ekle</h2>
+    <form id="cvForm">
+      <label for="files">PDF, DOCX veya TXT (birden fazla seçilebilir, en fazla 5 MB)</label>
+      <input type="file" id="files" accept=".pdf,.docx,.txt" multiple required>
+      <button>CV'leri ekle</button>
+    </form>
+  </section>
+  <section>
+    <h2>İlan ekle</h2>
+    <form id="jobForm">
+      <div class="row">
+        <div><label for="title">Pozisyon</label><input id="title" name="title" maxlength="200" required></div>
+        <div><label for="company">Şirket</label><input id="company" name="company" maxlength="200" required></div>
+      </div>
+      <label for="location">Konum (isteğe bağlı)</label><input id="location" name="location" maxlength="200">
+      <label for="description">İş tanımı ve aranan nitelikler</label><textarea id="description" name="description" maxlength="20000" required></textarea>
+      <button>İlanı ekle</button>
+    </form>
+  </section>
+  <section class="wide">
+    <h2>Uygun adayları bul</h2>
+    <form id="matchForm" class="find">
+      <div><label for="job">İlan</label><select id="job" required></select></div>
+      <div><label for="count">Aday sayısı</label><select id="count"><option>5</option><option>10</option><option>25</option></select></div>
+      <button>Adayları sırala</button>
+    </form>
+    <div id="matches"></div>
+  </section>
+  <section><h2>Kayıtlı CV'ler</h2><div id="resumes"></div></section>
+  <section><h2>Kayıtlı ilanlar</h2><div id="jobs"></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let emailEnabled = false;
 
-    <div class="container">
-        <!-- Statistics Dashboard -->
-        <div class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-number" id="totalResumes">0</div>
-                <div>Total Resumes</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-number" id="totalJobs">0</div>
-                <div>Job Descriptions</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-number" id="totalMatches">0</div>
-                <div>Total Matches</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-number" id="avgSimilarity">0%</div>
-                <div>Avg Similarity</div>
-            </div>
-        </div>
+// CV içeriği dışarıdan gelir; metinler HTML olarak değil düz metin olarak eklenir.
+function el(tag, className, ...children) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...children.filter(c => c !== null && c !== undefined));
+  return node;
+}
+function say(text, bad = false) { $('message').textContent = text; $('message').className = bad ? 'bad' : ''; $('message').hidden = false; }
+async function api(path, options = {}) {
+  if (options.json) options = { ...options, body: JSON.stringify(options.json), headers: { 'Content-Type': 'application/json' } };
+  let response;
+  try { response = await fetch(path, options); } catch { throw new Error('Servise ulaşılamıyor. run_api.py çalışıyor mu?'); }
+  const body = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) throw new Error(typeof body?.detail === 'string' ? body.detail : 'İşlem tamamlanamadı.');
+  return body;
+}
+function onSubmit(id, action) {
+  $(id).addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = event.target.querySelector('button'), label = button.textContent;
+    button.disabled = true; button.textContent = 'Bekleyin…';
+    try { await action(event.target); } catch (error) { say(error.message, true); }
+    button.disabled = false; button.textContent = label;
+  });
+}
+function actionButton(className, text, action) {
+  const button = el('button', className, text);
+  button.type = 'button';
+  button.onclick = async () => { button.disabled = true; try { await action(); } catch (error) { say(error.message, true); } button.disabled = false; };
+  return button;
+}
+const tags = (skills, className = 'tag') => skills.map(s => el('span', className, s));
+const deleteButton = (path, name) => actionButton('plain', 'Sil', async () => {
+  if (!confirm(`"${name}" kalıcı olarak silinsin mi?`)) return;
+  await api(path, { method: 'DELETE' }); $('matches').replaceChildren(); await refresh(); say('Kayıt silindi.');
+});
 
-        <!-- CV Upload Section -->
-        <div class="card">
-            <h2>Upload Resume</h2>
-            <form id="cvUploadForm">
-                <div class="form-group">
-                    <label for="cvFile">Select Resume File (PDF, DOCX, TXT)</label>
-                    <div class="file-upload" onclick="document.getElementById('cvFile').click()">
-                        <input type="file" id="cvFile" accept=".pdf,.docx,.txt" style="display: none;">
-                        <p>Click to select file or drag and drop</p>
-                        <p id="fileName" style="color: #3498db; font-weight: bold;"></p>
-                    </div>
-                </div>
-                <button type="submit">Upload and Parse Resume</button>
-            </form>
-            <div id="cvResults" class="results" style="display: none;"></div>
-        </div>
+async function refresh() {
+  const [stats, resumes, jobs] = await Promise.all([api('/stats'), api('/resumes'), api('/jobs')]);
+  emailEnabled = stats.email_enabled;
+  $('counts').textContent = `${stats.resumes} CV, ${stats.jobs} ilan`;
+  $('resumes').replaceChildren(...(resumes.length ? resumes.map(r => el('div', 'item',
+    el('div', '', el('strong', '', r.name || r.filename),
+      el('div', 'soft', [r.contact_info.email[0], r.contact_info.phone[0], r.filename].filter(Boolean).join(', ')),
+      el('div', 'soft', r.summary), ...tags(r.skills)),
+    deleteButton(`/resumes/${r.id}`, r.name || r.filename))) : [el('p', 'soft', 'Henüz CV eklenmedi.')]));
+  $('jobs').replaceChildren(...(jobs.length ? jobs.map(j => el('div', 'item',
+    el('div', '', el('strong', '', j.title), el('div', 'soft', [j.company, j.location].filter(Boolean).join(', ')), ...tags(j.skills)),
+    deleteButton(`/jobs/${j.id}`, j.title))) : [el('p', 'soft', 'Henüz ilan eklenmedi.')]));
+  const selected = $('job').value;
+  $('job').replaceChildren(...(jobs.length ? jobs.map(j => new Option(`${j.title} (${j.company})`, j.id)) : [new Option('Önce bir ilan ekleyin', '')]));
+  if (jobs.some(j => j.id === selected)) $('job').value = selected;
+}
 
-        <!-- Job Description Section -->
-        <div class="card">
-            <h2>Add Job Description</h2>
-            <form id="jobForm">
-                <div class="form-group">
-                    <label for="jobTitle">Job Title</label>
-                    <input type="text" id="jobTitle" required>
-                </div>
-                <div class="form-group">
-                    <label for="jobCompany">Company</label>
-                    <input type="text" id="jobCompany" required>
-                </div>
-                <div class="form-group">
-                    <label for="jobLocation">Location</label>
-                    <input type="text" id="jobLocation">
-                </div>
-                <div class="form-group">
-                    <label for="jobDescription">Job Description</label>
-                    <textarea id="jobDescription" required></textarea>
-                </div>
-                <div class="form-group">
-                    <label for="jobRequirements">Requirements</label>
-                    <textarea id="jobRequirements"></textarea>
-                </div>
-                <button type="submit">Add Job Description</button>
-            </form>
-        </div>
-
-        <!-- Matching Section -->
-        <div class="card">
-            <h2>Find Matching Candidates</h2>
-            <form id="matchingForm">
-                <div class="form-group">
-                    <label for="matchJobDescription">Job Description for Matching</label>
-                    <textarea id="matchJobDescription" required placeholder="Enter job description to find matching candidates..."></textarea>
-                </div>
-                <div class="form-group">
-                    <label for="matchCount">Number of Matches</label>
-                    <select id="matchCount">
-                        <option value="3">Top 3</option>
-                        <option value="5" selected>Top 5</option>
-                        <option value="10">Top 10</option>
-                    </select>
-                </div>
-                <button type="submit">Find Matches</button>
-            </form>
-            <div id="matchingResults" class="results" style="display: none;"></div>
-        </div>
-
-        <!-- Notification Settings -->
-        <div class="card">
-            <h2>Notification Settings</h2>
-            <div class="notification-settings">
-                <div class="form-group">
-                    <label for="emailNotifications">Email Notifications</label>
-                    <input type="checkbox" id="emailNotifications" checked>
-                    <label for="adminEmail">Admin Email</label>
-                    <input type="email" id="adminEmail" placeholder="admin@company.com">
-                </div>
-                <div class="form-group">
-                    <label for="smsNotifications">SMS Notifications</label>
-                    <input type="checkbox" id="smsNotifications">
-                    <label for="adminPhone">Admin Phone</label>
-                    <input type="tel" id="adminPhone" placeholder="+1234567890">
-                </div>
-            </div>
-            <button onclick="saveNotificationSettings()">Save Settings</button>
-        </div>
-
-        <!-- Algorithm Parameters -->
-        <div class="card">
-            <h2>Algorithm Parameters</h2>
-            <div class="form-group">
-                <label for="similarityThreshold">Similarity Threshold (%)</label>
-                <input type="range" id="similarityThreshold" min="0" max="100" value="70">
-                <span id="thresholdValue">70%</span>
-            </div>
-            <div class="form-group">
-                <label for="embeddingModel">Embedding Model</label>
-                <select id="embeddingModel">
-                    <option value="sentence-transformers/all-MiniLM-L6-v2" selected>all-MiniLM-L6-v2</option>
-                    <option value="sentence-transformers/all-mpnet-base-v2">all-mpnet-base-v2</option>
-                </select>
-            </div>
-            <button onclick="updateAlgorithmParameters()">Update Parameters</button>
-        </div>
-    </div>
-
-    <script>
-        const API_BASE_URL = 'http://localhost:8000';
-
-        // File upload handling
-        document.getElementById('cvFile').addEventListener('change', function(e) {
-            const fileName = e.target.files[0]?.name;
-            document.getElementById('fileName').textContent = fileName || '';
-        });
-
-        // CV Upload Form
-        document.getElementById('cvUploadForm').addEventListener('submit', async function(e) {
-            e.preventDefault();
-            const fileInput = document.getElementById('cvFile');
-            const file = fileInput.files[0];
-            
-            if (!file) {
-                alert('Please select a file');
-                return;
-            }
-
-            const formData = new FormData();
-            formData.append('file', file);
-
-            try {
-                const response = await fetch(`${API_BASE_URL}/parse-cv`, {
-                    method: 'POST',
-                    body: formData
-                });
-                
-                const result = await response.json();
-                displayCVResults(result);
-            } catch (error) {
-                alert('Error uploading CV: ' + error.message);
-            }
-        });
-
-        // Job Form
-        document.getElementById('jobForm').addEventListener('submit', async function(e) {
-            e.preventDefault();
-            
-            const jobData = {
-                title: document.getElementById('jobTitle').value,
-                company: document.getElementById('jobCompany').value,
-                location: document.getElementById('jobLocation').value,
-                description: document.getElementById('jobDescription').value,
-                requirements: document.getElementById('jobRequirements').value
-            };
-
-            // In a real implementation, this would call the API
-            alert('Job description added successfully!');
-            this.reset();
-        });
-
-        // Matching Form
-        document.getElementById('matchingForm').addEventListener('submit', async function(e) {
-            e.preventDefault();
-            
-            const matchData = {
-                job_description: document.getElementById('matchJobDescription').value,
-                k: parseInt(document.getElementById('matchCount').value)
-            };
-
-            try {
-                const response = await fetch(`${API_BASE_URL}/find-matches`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(matchData)
-                });
-                
-                const results = await response.json();
-                displayMatchingResults(results);
-            } catch (error) {
-                alert('Error finding matches: ' + error.message);
-            }
-        });
-
-        // Display CV parsing results
-        function displayCVResults(result) {
-            const resultsDiv = document.getElementById('cvResults');
-            resultsDiv.innerHTML = `
-                <h3>Parsed CV Information</h3>
-                <p><strong>Name:</strong> ${result.name || 'Not found'}</p>
-                <p><strong>Email:</strong> ${result.contact_info?.email?.join(', ') || 'Not found'}</p>
-                <p><strong>Phone:</strong> ${result.contact_info?.phone?.join(', ') || 'Not found'}</p>
-                <p><strong>Skills:</strong> ${result.skills?.join(', ') || 'None detected'}</p>
-                <p><strong>Summary:</strong> ${result.summary || 'No summary available'}</p>
-            `;
-            resultsDiv.style.display = 'block';
-        }
-
-        // Display matching results
-        function displayMatchingResults(results) {
-            const resultsDiv = document.getElementById('matchingResults');
-            
-            if (results.length === 0) {
-                resultsDiv.innerHTML = '<p>No matches found.</p>';
-            } else {
-                resultsDiv.innerHTML = '<h3>Matching Candidates</h3>' + 
-                    results.map(match => `
-                        <div class="match-result">
-                            <p><strong>Resume ID:</strong> ${match.resume_id}</p>
-                            <p><strong>Name:</strong> ${match.name || 'Unknown'}</p>
-                            <p><strong>Similarity:</strong> <span class="similarity-score">${match.similarity_percentage}%</span></p>
-                            <p><strong>Explanation:</strong> ${match.explanation}</p>
-                        </div>
-                    `).join('');
-            }
-            resultsDiv.style.display = 'block';
-        }
-
-        // Similarity threshold slider
-        document.getElementById('similarityThreshold').addEventListener('input', function(e) {
-            document.getElementById('thresholdValue').textContent = e.target.value + '%';
-        });
-
-        // Save notification settings
-        function saveNotificationSettings() {
-            const settings = {
-                emailNotifications: document.getElementById('emailNotifications').checked,
-                adminEmail: document.getElementById('adminEmail').value,
-                smsNotifications: document.getElementById('smsNotifications').checked,
-                adminPhone: document.getElementById('adminPhone').value
-            };
-            
-            localStorage.setItem('notificationSettings', JSON.stringify(settings));
-            alert('Notification settings saved!');
-        }
-
-        // Update algorithm parameters
-        function updateAlgorithmParameters() {
-            const params = {
-                similarityThreshold: document.getElementById('similarityThreshold').value,
-                embeddingModel: document.getElementById('embeddingModel').value
-            };
-            
-            localStorage.setItem('algorithmParams', JSON.stringify(params));
-            alert('Algorithm parameters updated!');
-        }
-
-        // Load saved settings on page load
-        window.addEventListener('load', function() {
-            // Load notification settings
-            const notificationSettings = localStorage.getItem('notificationSettings');
-            if (notificationSettings) {
-                const settings = JSON.parse(notificationSettings);
-                document.getElementById('emailNotifications').checked = settings.emailNotifications;
-                document.getElementById('adminEmail').value = settings.adminEmail || '';
-                document.getElementById('smsNotifications').checked = settings.smsNotifications;
-                document.getElementById('adminPhone').value = settings.adminPhone || '';
-            }
-
-            // Load algorithm parameters
-            const algorithmParams = localStorage.getItem('algorithmParams');
-            if (algorithmParams) {
-                const params = JSON.parse(algorithmParams);
-                document.getElementById('similarityThreshold').value = params.similarityThreshold;
-                document.getElementById('thresholdValue').textContent = params.similarityThreshold + '%';
-                document.getElementById('embeddingModel').value = params.embeddingModel;
-            }
-
-            // Update statistics (mock data for demo)
-            updateStatistics();
-        });
-
-        // Update statistics
-        function updateStatistics() {
-            // In a real implementation, these would come from the API
-            document.getElementById('totalResumes').textContent = '99';
-            document.getElementById('totalJobs').textContent = '15';
-            document.getElementById('totalMatches').textContent = '247';
-            document.getElementById('avgSimilarity').textContent = '73%';
-        }
-    </script>
+onSubmit('cvForm', async form => {
+  const problems = []; let added = 0;
+  for (const file of $('files').files) {
+    const data = new FormData(); data.append('file', file);
+    try { await api('/resumes', { method: 'POST', body: data }); added++; } catch (error) { problems.push(`${file.name}: ${error.message}`); }
+  }
+  form.reset(); await refresh();
+  say([`${added} CV eklendi.`, ...problems].join(' '), problems.length > 0);
+});
+onSubmit('jobForm', async form => {
+  const job = await api('/jobs', { method: 'POST', json: Object.fromEntries(new FormData(form)) });
+  form.reset(); await refresh(); $('job').value = job.id; say('İlan eklendi.');
+});
+onSubmit('matchForm', async () => {
+  const jobId = $('job').value;
+  const matches = await api('/find-matches', { method: 'POST', json: { job_id: jobId, k: Number($('count').value) } });
+  $('message').hidden = true;
+  $('matches').replaceChildren(...(matches.length ? matches.map(m => el('div', 'item',
+    el('div', '', el('strong', '', m.name || 'Adı bulunamadı'),
+      el('div', 'soft', `${m.explanation} Metin benzerliği %${m.text_similarity}.`),
+      ...tags(m.matched_skills), ...tags(m.missing_skills.map(s => `${s} eksik`), 'tag missing'),
+      emailEnabled ? el('div', '', actionButton('mail', 'E-posta gönder', async () => {
+        if (!confirm(`${m.name || 'Aday'} için e-posta gönderilsin mi?`)) return;
+        await api(`/resumes/${m.resume_id}/notify`, { method: 'POST', json: { job_id: jobId } }); say('E-posta gönderildi.');
+      })) : null),
+    el('div', 'score', `%${m.score}`))) : [el('p', 'soft', 'Kayıtlı CV yok.')]));
+});
+refresh().catch(error => { $('counts').textContent = ''; say(error.message, true); });
+</script>
 </body>
 </html>
-

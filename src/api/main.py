@@ -1,155 +1,174 @@
-
-from fastapi import FastAPI, HTTPException, UploadFile, File
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from typing import List, Optional
+"""TalentMatch NLP web servisi."""
 import os
-import tempfile
-import sys
+import smtplib
+from contextlib import asynccontextmanager
+from pathlib import Path
 
-# Add the project root to the Python path
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from src.cv_parser.parser import CVParser
-from src.matching_engine.matcher import TalentMatcher
-from src.nlp_processor.summarizer import Summarizer
+from ..cv_parser.reader import UnreadableFile
+from ..notifications.notifier import EmailNotifier
+from ..service import TalentService
 
-app = FastAPI(title="TalentMatch NLP API", version="1.0.0")
+ROOT = Path(__file__).resolve().parents[2]
+MAX_FILE_BYTES = 5 * 1024 * 1024
 
-# Enable CORS for all origins
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
-# Initialize components
-cv_parser = CVParser()
-talent_matcher = TalentMatcher()
-summarizer = Summarizer()
+def create_service() -> TalentService:
+    from ..nlp_processor.embeddings import EmbeddingsGenerator
 
-# Pydantic models for request/response
-class JobDescription(BaseModel):
-    title: str
-    description: str
-    requirements: Optional[str] = None
+    uri = os.getenv("MONGODB_URI")
+    if uri:
+        from ..database.mongodb_manager import MongoStore
+        store = MongoStore(uri)
+    else:
+        from ..database.sqlite_store import SQLiteStore
+        store = SQLiteStore(os.getenv("TALENTMATCH_DB", ROOT / "data" / "talentmatch.db"))
+    return TalentService(store, EmbeddingsGenerator())
 
-class MatchingRequest(BaseModel):
-    job_description: str
-    k: Optional[int] = 5
+
+class Job(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    company: str = Field(min_length=1, max_length=200)
+    location: str = Field(default="", max_length=200)
+    description: str = Field(min_length=1, max_length=20_000)
+    requirements: str = Field(default="", max_length=20_000)
+
+
+class MatchRequest(BaseModel):
+    job_id: str | None = None
+    job_description: str | None = Field(default=None, max_length=40_000)
+    k: int = Field(default=5, ge=1, le=50)
+
 
 class SummarizeRequest(BaseModel):
-    text: str
+    text: str = Field(min_length=1, max_length=100_000)
 
-class MatchingResult(BaseModel):
-    resume_id: int
-    name: Optional[str]
-    similarity_percentage: float
-    explanation: str
 
-class CVParseResult(BaseModel):
-    name: Optional[str]
-    contact_info: dict
-    education: List[str]
-    experience: List[str]
-    skills: List[str]
-    summary: Optional[str] = None
+class NotifyRequest(BaseModel):
+    job_id: str
 
-@app.get("/")
-async def root():
-    return {"message": "TalentMatch NLP API is running"}
 
-@app.post("/parse-cv", response_model=CVParseResult)
-async def parse_cv(file: UploadFile = File(...)):
-    """Parse a CV file (PDF, DOCX, or TXT) and extract structured information."""
-    try:
-        # Create a temporary file
-        with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(file.filename)[1]) as temp_file:
-            content = await file.read()
-            temp_file.write(content)
-            temp_file_path = temp_file.name
+def public(resume: dict) -> dict:
+    return {key: value for key, value in resume.items() if key not in ("embedding", "full_text")}
 
-        # Parse the CV
-        parsed_data = cv_parser.parse_cv(temp_file_path)
-        
-        # Generate summary
-        summary = summarizer.summarize_text(parsed_data["full_text"])
-        
-        # Clean up temporary file
-        os.unlink(temp_file_path)
-        
-        return CVParseResult(
-            name=parsed_data["name"],
-            contact_info=parsed_data["contact_info"],
-            education=parsed_data["education"],
-            experience=parsed_data["experience"],
-            skills=parsed_data["skills"],
-            summary=summary
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error parsing CV: {str(e)}")
 
-@app.post("/add-resume")
-async def add_resume(file: UploadFile = File(...)):
-    """Add a resume to the FAISS index for matching."""
-    try:
-        # Create a temporary file
-        with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(file.filename)[1]) as temp_file:
-            content = await file.read()
-            temp_file.write(content)
-            temp_file_path = temp_file.name
+def create_app(service_factory=create_service) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.service = service_factory()
+        app.state.notifier = EmailNotifier()
+        yield
+        app.state.service.store.close()
 
-        # Parse the CV
-        parsed_data = cv_parser.parse_cv(temp_file_path)
-        
-        # Add to FAISS index
-        talent_matcher.add_resumes_to_index([parsed_data])
-        
-        # Clean up temporary file
-        os.unlink(temp_file_path)
-        
-        return {"message": "Resume added successfully", "resume_id": parsed_data.get("id")}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error adding resume: {str(e)}")
+    app = FastAPI(title="TalentMatch NLP", version="2.0.0", lifespan=lifespan)
+    # Kimlik doğrulama olmadığı için yalnızca bu bilgisayardan açılan sayfaya yanıt verilir.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
-@app.post("/find-matches", response_model=List[MatchingResult])
-async def find_matches(request: MatchingRequest):
-    """Find matching candidates for a job description."""
-    try:
-        matching_candidates = talent_matcher.find_matching_candidates(
-            request.job_description, 
-            k=request.k
-        )
-        
-        return [
-            MatchingResult(
-                resume_id=candidate["resume_id"],
-                name=candidate["name"],
-                similarity_percentage=candidate["similarity_percentage"],
-                explanation=candidate["explanation"]
-            )
-            for candidate in matching_candidates
-        ]
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error finding matches: {str(e)}")
+    @app.middleware("http")
+    async def same_origin(request: Request, call_next):
+        origin = request.headers.get("origin")
+        if origin and origin != f"{request.url.scheme}://{request.headers['host']}":
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": "Bu istek başka bir siteden geldi."}, status_code=403)
+        return await call_next(request)
 
-@app.post("/summarize-text")
-async def summarize_text(request: SummarizeRequest):
-    """Summarize a given text."""
-    try:
-        summary = summarizer.summarize_text(request.text)
-        return {"summary": summary}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error summarizing text: {str(e)}")
+    def service(request: Request) -> TalentService:
+        return request.app.state.service
 
-@app.get("/health")
-async def health_check():
-    """Health check endpoint."""
-    return {"status": "healthy", "message": "TalentMatch NLP API is operational"}
+    def read(file: UploadFile) -> bytes:
+        content = file.file.read(MAX_FILE_BYTES + 1)
+        if len(content) > MAX_FILE_BYTES:
+            raise HTTPException(413, "Dosya en fazla 5 MB olabilir.")
+        return content
 
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    def find(collection: str, record_id: str, svc: TalentService) -> dict:
+        record = svc.store.get(collection, record_id)
+        if record is None:
+            raise HTTPException(404, "Kayıt bulunamadı.")
+        return record
 
+    @app.get("/", include_in_schema=False)
+    def panel():
+        return FileResponse(ROOT / "src" / "admin_interface" / "admin_panel.html")
+
+    @app.get("/health")
+    def health():
+        return {"status": "healthy"}
+
+    @app.get("/stats")
+    def stats(request: Request, svc: TalentService = Depends(service)):
+        return {"resumes": len(svc.matcher.resumes), "jobs": len(svc.store.all("jobs")),
+                "email_enabled": request.app.state.notifier.configured}
+
+    @app.post("/parse-cv")
+    def parse_cv(file: UploadFile = File(...), svc: TalentService = Depends(service)):
+        """CV'yi analiz eder, kaydetmez."""
+        try:
+            return public(svc.parse(read(file), file.filename or ""))
+        except UnreadableFile as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.get("/resumes")
+    def list_resumes(svc: TalentService = Depends(service)):
+        return [public(r) for r in svc.store.all("resumes")]
+
+    @app.post("/resumes", status_code=201)
+    def add_resume(file: UploadFile = File(...), svc: TalentService = Depends(service)):
+        try:
+            return public(svc.add_resume(read(file), file.filename or ""))
+        except UnreadableFile as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.delete("/resumes/{resume_id}", status_code=204)
+    def delete_resume(resume_id: str, svc: TalentService = Depends(service)):
+        if not svc.delete_resume(resume_id):
+            raise HTTPException(404, "Kayıt bulunamadı.")
+
+    @app.get("/jobs")
+    def list_jobs(svc: TalentService = Depends(service)):
+        return svc.store.all("jobs")
+
+    @app.post("/jobs", status_code=201)
+    def add_job(job: Job, svc: TalentService = Depends(service)):
+        return svc.add_job(job.model_dump())
+
+    @app.delete("/jobs/{job_id}", status_code=204)
+    def delete_job(job_id: str, svc: TalentService = Depends(service)):
+        if not svc.store.delete("jobs", job_id):
+            raise HTTPException(404, "Kayıt bulunamadı.")
+
+    @app.post("/find-matches")
+    def find_matches(body: MatchRequest, svc: TalentService = Depends(service)):
+        if body.job_id:
+            text = svc.job_text(find("jobs", body.job_id, svc))
+        else:
+            text = (body.job_description or "").strip()
+        if not text:
+            raise HTTPException(422, "Bir ilan seçin veya ilan metni yazın.")
+        return svc.match(text, body.k)
+
+    @app.post("/summarize-text")
+    def summarize_text(body: SummarizeRequest, svc: TalentService = Depends(service)):
+        return {"summary": svc.summarizer.summarize_text(body.text)}
+
+    @app.post("/resumes/{resume_id}/notify", status_code=204)
+    def notify(resume_id: str, body: NotifyRequest, request: Request, svc: TalentService = Depends(service)):
+        notifier = request.app.state.notifier
+        if not notifier.configured:
+            raise HTTPException(409, "E-posta ayarlanmamış. EMAIL_USERNAME ve EMAIL_PASSWORD değişkenlerini tanımlayın.")
+        resume, job = find("resumes", resume_id, svc), find("jobs", body.job_id, svc)
+        if not resume["contact_info"]["email"]:
+            raise HTTPException(422, "Bu CV'de e-posta adresi yok.")
+        try:
+            notifier.send_match(resume["contact_info"]["email"][0], resume["name"], job["title"], job["company"])
+        except (smtplib.SMTPException, OSError) as exc:
+            raise HTTPException(502, "E-posta gönderilemedi. SMTP ayarlarını kontrol edin.") from exc
+
+    return app
+
+
+app = create_app()

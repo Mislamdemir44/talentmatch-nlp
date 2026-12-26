@@ -1,12 +1,18 @@
+"""Metindeki en temsilci cümleleri seçerek özet çıkarır (yeni cümle üretmez)."""
+import re
 
-from transformers import pipeline
 
 class Summarizer:
-    def __init__(self, model_name="sshleifer/distilbart-cnn-12-6"):
-        self.summarizer = pipeline("summarization", model=model_name)
+    def __init__(self, embeddings):
+        self.embeddings = embeddings
 
-    def summarize_text(self, text, max_length=150, min_length=30):
-        summary = self.summarizer(text, max_length=max_length, min_length=min_length, do_sample=False, truncation=True)
-        return summary[0]["summary_text"]
+    def summarize_text(self, text: str, sentences: int = 3) -> str:
+        parts = [" ".join(p.split()) for p in re.split(r"(?<=[.!?])\s+|\n+", text)]
+        parts = list(dict.fromkeys(p for p in parts if len(p.split()) >= 5))[:80]
+        if len(parts) <= sentences:
+            return " ".join(parts)
 
-
+        vectors = self.embeddings.encode(parts)
+        scores = vectors @ vectors.mean(axis=0)
+        best = sorted(scores.argsort()[::-1][:sentences])
+        return " ".join(parts[i] for i in best)

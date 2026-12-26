@@ -1,70 +1,75 @@
 # TalentMatch NLP
 
-CV'leri (PDF, DOCX, TXT) okuyup yapılandırılmış bilgi çıkaran ve iş ilanı metnine göre adayları
-benzerliğe göre sıralayan bir NLP uygulaması. FastAPI servisi ve basit bir yönetim ekranı içerir.
+CV'leri (PDF, DOCX, TXT) okuyup bilgilerini çıkaran ve iş ilanına göre adayları sıralayan bir NLP
+uygulaması. FastAPI servisi ve yönetim ekranından oluşur; Türkçe ve İngilizce CV'lerle çalışır.
 
-![Mimari](project_architecture_diagram.png)
+![Yönetim ekranı](docs/ekran.png)
 
-![Yönetim ekranı](screenshots/admin_panel_1.webp)
-
-## Nasıl çalışır?
-
-1. **CV okuma:** PyPDF2 ve python-docx ile metin çıkarılır.
-2. **Bilgi çıkarma:** spaCy ve düzenli ifadelerle ad, iletişim, eğitim, deneyim ve beceriler bulunur.
-3. **Vektörleştirme:** `all-MiniLM-L6-v2` modeliyle metin vektöre çevrilir.
-4. **Eşleştirme:** FAISS en yakın adayları bulur; kosinüs benzerliği yüzde olarak gösterilir.
-5. **Açıklama:** İlandaki becerilerden kaçının eşleştiği ve hangilerinin eksik olduğu yazılır.
-6. **Özet:** DistilBART ile kısa CV özeti üretilir.
+*Ekrandaki kişiler ve ilan örnek olarak uydurulmuştur.*
 
 ## Kurulum
 
-Python 3.11 önerilir.
+Python 3.10 veya üstü gerekir.
 
 ```bash
 python -m venv venv
 venv\Scripts\activate            # Linux/macOS: source venv/bin/activate
 pip install -r requirements.txt
-python -m spacy download en_core_web_sm
 python run_api.py
 ```
 
-API belgesi: http://localhost:8000/docs. Yönetim ekranı için `src/admin_interface/admin_panel.html`
-dosyasını tarayıcıda açın. İlk çalıştırmada modeller indirilir. Ayrıntılı anlatım: [Windows kurulum kılavuzu](WINDOWS_SETUP_GUIDE.md).
+Yönetim ekranı http://localhost:8000, API belgesi http://localhost:8000/docs adresindedir.
+İlk CV eklendiğinde dil modeli indirilir (yaklaşık 470 MB), bu yüzden ilk işlem uzun sürer.
+
+## Nasıl çalışır?
+
+1. **Okuma:** pypdf ve python-docx ile metin çıkarılır.
+2. **Bilgi çıkarma:** Düzenli ifadeler ve bölüm başlıklarıyla ad, iletişim, eğitim, deneyim ve beceriler bulunur.
+   spaCy ve `en_core_web_sm` kuruluysa, ilk satırlarda bulunamayan adlar için kullanılır.
+3. **Vektörleştirme:** `paraphrase-multilingual-MiniLM-L12-v2` modeli metni vektöre çevirir. Uzun CV'ler parçalara bölünür.
+4. **Eşleştirme:** Puanın %60'ı metin benzerliği (FAISS, kosinüs), %40'ı ilandaki becerilerin CV'de bulunma oranıdır.
+   Eşleşen ve eksik beceriler ayrı ayrı gösterilir.
+5. **Özet:** CV'nin en temsilci üç cümlesi seçilir; model yeni cümle üretmez.
 
 ## API
 
 | Yöntem | Adres | İşlev |
 |---|---|---|
-| POST | `/parse-cv` | CV'yi analiz eder ve özetler |
-| POST | `/add-resume` | CV'yi eşleştirme dizinine ekler |
-| POST | `/find-matches` | İlana en uygun adayları döndürür |
+| POST | `/parse-cv` | CV'yi analiz eder, kaydetmez |
+| GET, POST | `/resumes` | CV'leri listeler, yeni CV ekler |
+| DELETE | `/resumes/{id}` | CV'yi siler |
+| GET, POST | `/jobs` | İlanları listeler, yeni ilan ekler |
+| DELETE | `/jobs/{id}` | İlanı siler |
+| POST | `/find-matches` | `job_id` veya `job_description` için adayları sıralar |
+| POST | `/resumes/{id}/notify` | Adaya e-posta gönderir |
 | POST | `/summarize-text` | Metin özetler |
-| GET | `/health` | Servis durumu |
 
-```python
-import requests
+## Ayarlar
 
-with open("cv.pdf", "rb") as f:
-    requests.post("http://localhost:8000/add-resume", files={"file": f})
+Hepsi isteğe bağlıdır ve ortam değişkeni olarak verilir.
 
-r = requests.post("http://localhost:8000/find-matches",
-                  json={"job_description": "Python developer with ML experience", "k": 5})
-print(r.json())
-```
+| Değişken | Anlamı |
+|---|---|
+| `TALENTMATCH_DB` | SQLite dosyasının yeri (varsayılan `data/talentmatch.db`) |
+| `MONGODB_URI` | Tanımlanırsa SQLite yerine MongoDB kullanılır; `pip install pymongo` gerekir |
+| `EMAIL_USERNAME`, `EMAIL_PASSWORD` | Aday e-postaları için SMTP hesabı |
+| `SMTP_HOST`, `SMTP_PORT` | Varsayılan `smtp.gmail.com` ve `587` |
 
 ## Testler
 
 ```bash
-pytest tests                 # hızlı birim testleri, model indirmez
-python test_integration.py   # uçtan uca; modeller ve çalışan API gerekir
+pip install -r requirements-dev.txt
+pytest                      # model indirmeden çalışır
 ```
+
+Gerçek dil modelini de denemek için `RUN_MODEL_TESTS=1` ortam değişkenini tanımlayın.
+GitHub Actions her gönderimde testlerin tümünü Windows üzerinde çalıştırır.
 
 ## Bilinen sınırlar
 
-- Eşleştirme dizini bellektedir; servis yeniden başlayınca sıfırlanır. MongoDB modülü yazıldı ama API'ye henüz bağlı değil.
-- Kimlik doğrulama yok. Servis bu yüzden yalnızca yerel makinede (`127.0.0.1`) dinler.
-- Beceriler sabit bir listeden aranır; modeller İngilizce CV'lere göredir.
-- Yönetim ekranının bazı bölümleri örnek veri gösterir. SMS bildirimi taslaktır.
+- Kimlik doğrulama yoktur; servis bu yüzden yalnızca aynı bilgisayardan gelen isteklere yanıt verir.
+- Beceriler sabit bir listeden aranır: [`src/cv_parser/skills.py`](src/cv_parser/skills.py).
+- Taranmış (görüntü) PDF'ler okunamaz.
 - Eşleştirme doğruluğu etiketli bir veri setiyle ölçülmedi. Sonuçlar işe alım kararının tek dayanağı olmamalıdır.
 
 CV'ler kişisel veridir; `data/` klasörü bu yüzden depoya eklenmez.

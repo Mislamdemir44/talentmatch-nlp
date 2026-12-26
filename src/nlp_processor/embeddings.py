@@ -1,27 +1,42 @@
-from transformers import AutoTokenizer, AutoModel
-import torch
+"""Metinleri vektöre çevirir."""
+import numpy as np
+
+# Türkçe dahil 50'den fazla dili destekler; Türkçe CV ile İngilizce ilan karşılaştırılabilir.
+MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+
 
 class EmbeddingsGenerator:
-    def __init__(self, model_name='sentence-transformers/all-MiniLM-L6-v2'):
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
-        self.model = AutoModel.from_pretrained(model_name)
+    dimension = 384
 
-    def generate_embeddings(self, texts):
-        # Tokenize sentences
-        encoded_input = self.tokenizer(texts, padding=True, truncation=True, return_tensors='pt')
+    def __init__(self, model_name: str = MODEL_NAME):
+        self.model_name = model_name
+        self._loaded = None
 
-        # Compute token embeddings
-        with torch.no_grad():
-            model_output = self.model(**encoded_input)
+    def _load(self):
+        # Model yaklaşık 470 MB; ilk kullanımda yüklenir.
+        if self._loaded is None:
+            from transformers import AutoModel, AutoTokenizer
+            self._loaded = AutoTokenizer.from_pretrained(self.model_name), AutoModel.from_pretrained(self.model_name).eval()
+        return self._loaded
 
-        # Perform pooling. In this case, mean pooling.
-        sentence_embeddings = self._mean_pooling(model_output, encoded_input['attention_mask'])
+    def encode(self, texts: list[str]) -> np.ndarray:
+        """Her metin için uzunluğu 1 olan bir vektör döndürür."""
+        import torch
 
-        return sentence_embeddings
+        tokenizer, model = self._load()
+        vectors = []
+        for start in range(0, len(texts), 16):
+            batch = tokenizer(texts[start:start + 16], padding=True, truncation=True, max_length=128, return_tensors="pt")
+            with torch.no_grad():
+                output = model(**batch).last_hidden_state
+            mask = batch["attention_mask"].unsqueeze(-1).float()
+            vectors.append(((output * mask).sum(1) / mask.sum(1).clamp(min=1e-9)).numpy())
+        matrix = np.concatenate(vectors).astype("float32")
+        return matrix / np.linalg.norm(matrix, axis=1, keepdims=True).clip(min=1e-9)
 
-    def _mean_pooling(self, model_output, attention_mask):
-        token_embeddings = model_output[0] # First element of model_output contains all token embeddings
-        input_mask_expanded = attention_mask.unsqueeze(-1).expand(token_embeddings.size()).float()
-        return torch.sum(token_embeddings * input_mask_expanded, 1) / torch.clamp(input_mask_expanded.sum(1), min=1e-9)
-
-
+    def encode_document(self, text: str) -> np.ndarray:
+        """Uzun metni parçalara bölüp parçaların ortalamasını alır; model tek seferde 128 parçacık okuyabilir."""
+        words = text.split()
+        chunks = [" ".join(words[i:i + 80]) for i in range(0, len(words), 80)] or [""]
+        mean = self.encode(chunks[:40]).mean(axis=0)
+        return mean / max(float(np.linalg.norm(mean)), 1e-9)

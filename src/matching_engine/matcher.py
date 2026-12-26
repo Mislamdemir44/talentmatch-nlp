@@ -1,64 +1,54 @@
-
-from ..nlp_processor.embeddings import EmbeddingsGenerator
-from .faiss_index import FAISSIndex
-from sklearn.metrics.pairwise import cosine_similarity
+"""Adayları ilan metnine göre sıralar."""
+import faiss
 import numpy as np
 
+from ..cv_parser.skills import find_skills
+
+TEXT_WEIGHT = 0.6
+SKILL_WEIGHT = 0.4
+
+
 class TalentMatcher:
-    def __init__(self, embedding_dimension=384):
-        self.embeddings_generator = EmbeddingsGenerator()
-        self.faiss_index = FAISSIndex(embedding_dimension)
+    """FAISS dizinini tutar. Vektörler birim uzunlukta olduğu için iç çarpım kosinüs benzerliğidir."""
 
-    def add_resumes_to_index(self, resumes_data):
-        # resumes_data is a list of dictionaries, each with 'full_text' and other metadata
-        next_id = len(self.faiss_index.metadata) + 1
-        for offset, resume in enumerate(resumes_data):
-            if resume.get("id") is None:
-                resume["id"] = next_id + offset
-        texts = [resume["full_text"] for resume in resumes_data]
-        embeddings = self.embeddings_generator.generate_embeddings(texts).cpu().numpy()
-        self.faiss_index.add_vectors(embeddings, resumes_data)
+    def __init__(self, dimension: int):
+        self.dimension = dimension
+        self.load([])
 
-    def find_matching_candidates(self, job_description_text, k=5):
-        job_embedding = self.embeddings_generator.generate_embeddings([job_description_text]).cpu().numpy()[0]
-        search_results = self.faiss_index.search(job_embedding, k=k)
+    def load(self, resumes: list[dict]) -> None:
+        self.resumes = list(resumes)
+        self.index = faiss.IndexFlatIP(self.dimension)
+        if self.resumes:
+            self.index.add(np.array([r["embedding"] for r in self.resumes], dtype="float32"))
 
-        matched_candidates = []
-        for result in search_results:
-            resume_metadata = result["metadata"]
-            resume_embedding = self.faiss_index.vectors[result["index"]]
-            
-            # Calculate cosine similarity
-            similarity_score = cosine_similarity(job_embedding.reshape(1, -1), resume_embedding.reshape(1, -1))[0][0]
-            
-            # Basic explanation (can be improved with more advanced NLP techniques)
-            explanation = self._generate_explanation(job_description_text, resume_metadata["skills"])
+    def add(self, resume: dict) -> None:
+        self.resumes.append(resume)
+        self.index.add(np.array([resume["embedding"]], dtype="float32"))
 
-            matched_candidates.append({
-                "resume_id": resume_metadata.get("id"), # Assuming an 'id' field in resume metadata
-                "name": resume_metadata.get("name"),
-                "similarity_percentage": round(float(similarity_score) * 100, 2),
-                "explanation": explanation,
-                "full_resume_data": resume_metadata
-            })
-        return matched_candidates
+    def remove(self, resume_id: str) -> None:
+        self.load([r for r in self.resumes if r["id"] != resume_id])
 
-    def _generate_explanation(self, job_description, resume_skills):
-        job_skills_keywords = ["python", "java", "sql", "nlp", "machine learning", "docker", "aws", "fastapi", "mongodb"]
-        job_skills = [skill for skill in job_skills_keywords if skill.lower() in job_description.lower()]
-        
-        missing_skills = [skill for skill in job_skills if skill not in resume_skills]
-        
-        if not job_skills:
-            return "İlanda bilinen bir beceri bulunamadı; puan yalnızca metin benzerliğine dayanıyor."
+    def find(self, job_text: str, job_vector: np.ndarray, k: int = 5) -> list[dict]:
+        if not self.resumes:
+            return []
+        similarities, positions = self.index.search(np.array([job_vector], dtype="float32"), len(self.resumes))
+        wanted = find_skills(job_text)
+        results = [self._score(self.resumes[p], float(s), wanted) for s, p in zip(similarities[0], positions[0])]
+        return sorted(results, key=lambda r: r["score"], reverse=True)[:k]
 
-        matched_count = len(job_skills) - len(missing_skills)
-        explanation = f"{len(job_skills)} beceriden {matched_count} tanesi eşleşti. "
-        if missing_skills:
-            explanation += f"Eksik beceriler: {', '.join(missing_skills)}."
+    @staticmethod
+    def _score(resume: dict, similarity: float, wanted: list[str]) -> dict:
+        matched = [s for s in wanted if s in resume["skills"]]
+        missing = [s for s in wanted if s not in resume["skills"]]
+        similarity = max(0.0, min(1.0, similarity))
+        if wanted:
+            score = TEXT_WEIGHT * similarity + SKILL_WEIGHT * len(matched) / len(wanted)
+            explanation = f"İlandaki {len(wanted)} beceriden {len(matched)} tanesi CV'de var."
         else:
-            explanation += "Tüm ana beceriler mevcut."
-        
-        return explanation
-
-
+            score = similarity
+            explanation = "İlanda bilinen bir beceri bulunamadı; puan yalnızca metin benzerliğine dayanıyor."
+        return {
+            "resume_id": resume["id"], "name": resume["name"], "score": round(score * 100, 1),
+            "text_similarity": round(similarity * 100, 1),
+            "matched_skills": matched, "missing_skills": missing, "explanation": explanation,
+        }
